@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Seniority {
+  junior
+  ssr
+  senior
+}
+
+enum Modality {
+  remote
+  hybrid
+  onsite
+}
+
+enum AiProvider {
+  claude
+  openai
+  compatible
+}
+
+model User {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  profile          Profile?
+  aiConfig         AiProviderConfig?
+  githubSignal     GithubSignal?
+  challengeAttempts ChallengeAttempt[]
+  prepResults      PrepResult[]
+}
+
+model Profile {
+  userId         String    @id
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skills         String[]
+  seniority      Seniority
+  modality       Modality
+  location       String?
+  githubUsername String?
+  cvText         String?
+  /// embedding del perfil (solo si hay key de plataforma para embeddings)
+  embedding      Unsupported("vector(1536)")?
+  updatedAt      DateTime  @updatedAt
+}
+
+model Job {
+  id           String    @id @default(uuid())
+  externalId   String
+  source       String
+  title        String
+  company      String
+  description  String
+  location     String?
+  remote       Boolean   @default(false)
+  salaryMin    Int?
+  salaryMax    Int?
+  url          String
+  postedAt     DateTime?
+  stackTags    String[]
+  seniorityTag Seniority?
+  embedding    Unsupported("vector(1536)")?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  prepResults PrepResult[]
+
+  @@unique([source, externalId])
+  @@index([remote])
+  @@index([seniorityTag])
+}
+
+model AiProviderConfig {
+  userId       String     @id
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider     AiProvider
+  /// AES-256-GCM: iv.authTag.ciphertext en base64 — nunca se devuelve al frontend
+  encryptedKey String?
+  keyHint      String?
+  baseUrl      String?
+  model        String?
+  freeTierUsed Int        @default(0)
+  updatedAt    DateTime   @updatedAt
+}
+
+model GithubSignal {
+  userId        String   @id
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  username      String
+  mainLanguages Json
+  publicRepoCount Int
+  activeWeeks   Int
+  lastAnalyzedAt DateTime @default(now())
+}
+
+model Challenge {
+  id          String @id
+  stack       String
+  language    String
+  version     String
+  title       String
+  prompt      String
+  starterCode String
+  /// código que envuelve la solución del usuario y corre los tests en el sandbox
+  testRunner  String
+
+  attempts ChallengeAttempt[]
+}
+
+model ChallengeAttempt {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeId String
+  challenge   Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  stack       String
+  /// dato sensible: solo se usa para calificar este intento (sección 11 del doc)
+  code        String
+  passed      Boolean
+  score       Int
+  detail      Json
+  submittedAt DateTime  @default(now())
+}
+
+model PrepResult {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  topics    Json
+  questions Json
+  createdAt DateTime @default(now())
+
+  @@unique([userId, jobId])
+}
+
+model AnalyticsEvent {
+  id        String   @id @default(uuid())
+  /// id anónimo — jamás email ni nombre (sección 11 del doc)
+  anonId    String
+  event     String
+  module    String
+  createdAt DateTime @default(now())
+
+  @@index([anonId])
+  @@index([module, createdAt])
+}

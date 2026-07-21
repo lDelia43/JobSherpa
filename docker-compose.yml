@@ -1,0 +1,34 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: jobsherpa-db
+    environment:
+      POSTGRES_USER: jobsherpa
+      POSTGRES_PASSWORD: jobsherpa
+      POSTGRES_DB: jobsherpa
+    ports:
+      - "5433:5432"
+    volumes:
+      - jobsherpa_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobsherpa"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Sandbox de ejecución de retos técnicos (aislado, sin red ni filesystem del host)
+  piston:
+    image: ghcr.io/engineer-man/piston:latest
+    container_name: jobsherpa-piston
+    restart: unless-stopped
+    privileged: true
+    ports:
+      - "2000:2000"
+    volumes:
+      - jobsherpa_piston:/piston/packages
+    tmpfs:
+      - /tmp:exec
+
+volumes:
+  jobsherpa_pgdata:
+  jobsherpa_piston:
